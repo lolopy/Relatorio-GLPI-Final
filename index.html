@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Painel de Controle de Clientes</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+</head>
+<body>
+
+    <div id="toast-container"></div>
+
+    <div id="modal-backdrop" class="modal-backdrop" style="display: none;">
+        <div id="modal-content" class="modal-content">
+            <h2 id="modal-title"></h2>
+            <form id="modal-form"></form>
+            <button id="modal-close" class="modal-close-button">&times;</button>
+        </div>
+    </div>
+
+    <div class="app-container">
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <img src="{{ url_for('static', filename='bstilicon.png') }}" alt="Logo" class="logo">
+                <h3>Painel de Controle</h3>
+            </div>
+
+            <div class="import-section">
+                <h4>Importar Relatório GLPI</h4>
+                <form id="form-import-glpi">
+                    <input type="file" id="glpi-input" class="file-input" accept=".csv, .xlsx, .xls" required>
+                    <button type="submit">Importar Relatório</button>
+                </form>
+                <small style="color:var(--color-text-secondary); display:block; margin-top:8px;">Obs: você pode depois editar cada cliente e definir suas horas contratadas.</small>
+            </div>
+
+            <button id="show-add-client-modal" class="sidebar-button">➕ Cadastrar Novo Cliente</button>
+
+            <div class="client-list-container">
+                <div class="client-list-header">
+                    <h4>Meus Clientes</h4>
+                    <input type="text" id="search-client-list" placeholder="Buscar cliente...">
+                </div>
+                <ul id="client-list"></ul>
+            </div>
+        </aside>
+
+        <main class="main-content">
+            <div id="welcome-view">
+                <div class="dashboard-header"><h1>Dashboard Geral</h1></div>
+                <div class="dashboard-cards">
+                    <div class="card"><div class="card-content"><span class="card-title">Total de Clientes</span><span class="card-value" id="global-card-clientes">--</span></div></div>
+                    <div class="card"><div class="card-content"><span class="card-title">Total de Horas Lançadas</span><span class="card-value" id="global-card-horas">--</span></div></div>
+                    <div class="card"><div class="card-content"><span class="card-title">Custo Total Faturado</span><span class="card-value" id="global-card-custo">--</span></div></div>
+                </div>
+                <div class="welcome-message"><p>Selecione um cliente na barra lateral para ver os seus detalhes.</p></div>
+            </div>
+
+            <div id="dashboard-view" style="display: none;">
+                <div class="dashboard-header"><h1 id="dashboard-client-name"></h1></div>
+
+                <div class="dashboard-cards">
+                    <div class="card"><div class="card-content"><span class="card-title">Horas Contratadas (Mensal)</span><span class="card-value" id="card-horas-contratadas">--</span></div></div>
+                    <div class="card"><div class="card-content"><span class="card-title">Horas Lançadas (Mês Atual)</span><span class="card-value" id="card-horas-mes">--</span></div></div>
+                    <div class="card"><div class="card-content"><span class="card-title">Saldo (Mês Atual)</span><span class="card-value" id="card-saldo-geral">--</span>
+                        <small class="card-subtext"><span style="color: var(--color-success);">Verde</span> = saldo de horas &nbsp; <span style="color: var(--color-error);">Vermelho</span> = horas extras no mês</small>
+                    </div></div>
+                    <div class="card"><div class="card-content"><span class="card-title">Custo Estimado (Mês Atual)</span><span class="card-value" id="card-custo-mes">--</span></div></div>
+                </div>
+
+                <nav class="tabs">
+                    <a href="#tab-controle" class="tab-link active">Lançamento</a>
+                    <a href="#tab-historico" class="tab-link">Extrato de Horas</a>
+                    <a href="#tab-calculo" class="tab-link">Simulador</a>
+                </nav>
+
+                <div id="tab-controle" class="tab-content active">
+                    <div class="form-section">
+                        <h2>Lançamento Manual de Horas</h2>
+                        <form id="formControle">
+                            <div class="form-row-triplo">
+                                <div><label for="dia">Dia</label><input type="number" id="dia" required min="1" max="31"></div>
+                                <div><label for="mes">Mês</label><input type="number" id="mes" required min="1" max="12"></div>
+                                <div><label for="ano">Ano</label><input type="number" id="ano" placeholder="ex: 2025" required></div>
+                            </div>
+                            <label for="horas_utilizadas">Horas Trabalhadas (no dia)</label>
+                            <input type="text" id="horas_utilizadas" placeholder="ex: 8 ou 8:30" required>
+                            <button type="submit">Salvar Lançamento</button>
+                        </form>
+                    </div>
+                </div>
+
+                <div id="tab-historico" class="tab-content">
+                    <div class="form-section">
+                        <div class="history-controls">
+                            <h2>Extrato Detalhado</h2>
+                            <div class="filters">
+                                <select id="month-filter"></select>
+                                <input type="text" id="id-search" placeholder="Buscar por ID do Lançamento...">
+                            </div>
+                        </div>
+                        <div id="statement-container"></div>
+                        <div id="sumarioDetalhado" class="sumario-detalhado" style="display:none;">
+                            <h4>Sumário do Período Visualizado</h4>
+                            <p id="sumarioTexto"></p>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="tab-calculo" class="tab-content">
+                     <div class="form-section">
+                        <h2>Simulador de Cálculo</h2>
+                        <form id="formCalculo">
+                            <label for="calc_horas_trabalhadas">Horas trabalhadas para simular</label>
+                            <input type="text" id="calc_horas_trabalhadas" required>
+
+                            <label for="calc_horas_contratadas">Horas contratadas</label>
+                            <input type="text" id="calc_horas_contratadas" required>
+
+                            <label for="calc_valor_hora">Valor da hora</label>
+                            <input type="text" id="calc_valor_hora" required>
+
+                            <label for="calc_valor_hora_extra">Valor da hora extra</label>
+                            <input type="text" id="calc_valor_hora_extra" required>
+
+                            <button type="submit">Calcular Valor</button>
+                            <div id="resultadoCalculo" class="form-message"></div>
+                        </form>
+                    </div>
+                </div>
+
+            </div>
+        </main>
+    </div>
+
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>
